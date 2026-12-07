@@ -1,6 +1,10 @@
 # 🛡️ Web Security Toolkit
 
-A comprehensive, 100% client-side suite for web security analysis, vulnerability detection, and payload generation. Built with Next.js, TypeScript, and Tailwind CSS.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?logo=vercel&logoColor=white)](https://web-security-three.vercel.app)
+
+A comprehensive, 100% client-side suite for web security analysis, vulnerability detection, and payload generation — featuring an interactive **3D Attack-Surface Shield & Vulnerability Node Graph** (Three.js / WebGL). Built with Next.js, TypeScript, and Tailwind CSS.
+
+**Live Deployment:** [https://web-security-three.vercel.app](https://web-security-three.vercel.app)
 
 ## 🚀 Features
 

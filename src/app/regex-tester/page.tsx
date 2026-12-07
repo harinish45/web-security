@@ -1,86 +1,137 @@
 'use client';
-import { useState } from 'react';
+
+import { useMemo, useState } from 'react';
 import { FileCheck, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 
-const securityRegexes = [
-  { name: 'Email Validation', pattern: '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$', description: 'Standard email format' },
-  { name: 'Strong Password', pattern: '^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$', description: 'Min 8 chars, 1 upper, 1 lower, 1 number, 1 special' },
-  { name: 'IPv4 Address', pattern: '^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$', description: 'Valid IPv4 format' },
-  { name: 'URL Validation', pattern: '^https?:\\/\\/(?:www\\.)?[-a-zA-Z0-9@:%._\\+~#=]{1,256}\\.[a-zA-Z0-9()]{1,6}\\b(?:[-a-zA-Z0-9()@:%_\\+.~#?&\\/=]*)$', description: 'HTTP/HTTPS URL format' },
-  { name: 'SQL Injection Pattern', pattern: '(?i)(\\b(?:select|insert|update|delete|drop|union|exec|execute)\\b)', description: 'Detects common SQL keywords' },
-  { name: 'XSS Pattern', pattern: '(?i)(<script|javascript:|on\\w+\\s*=)', description: 'Detects common XSS vectors' }
+interface SecurityRegexRule {
+  name: string;
+  pattern: string;
+  flags: string;
+  description: string;
+}
+
+interface RegexResult {
+  name: string;
+  description: string;
+  match: boolean;
+  pattern: string;
+  matches?: string[];
+  error?: string;
+}
+
+const SECURITY_REGEXES: SecurityRegexRule[] = [
+  {
+    name: 'Email Validation',
+    pattern: '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$',
+    flags: '',
+    description: 'Standard email format',
+  },
+  {
+    name: 'Strong Password',
+    pattern: '^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,}$',
+    flags: '',
+    description: 'Min 8 chars, 1 upper, 1 lower, 1 number, 1 special',
+  },
+  {
+    name: 'IPv4 Address',
+    pattern: '^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$',
+    flags: '',
+    description: 'Valid IPv4 format',
+  },
+  {
+    name: 'URL Validation',
+    pattern: '^https?:\\/\\/(?:www\\.)?[-a-zA-Z0-9@:%._\\+~#=]{1,256}\\.[a-zA-Z0-9()]{1,6}\\b(?:[-a-zA-Z0-9()@:%_\\+.~#?&\\/=]*)$',
+    flags: '',
+    description: 'HTTP/HTTPS URL format',
+  },
+  {
+    name: 'SQL Injection Pattern',
+    pattern: '\\b(?:select|insert|update|delete|drop|union|exec|execute)\\b',
+    flags: 'i',
+    description: 'Detects common SQL keywords (case-insensitive)',
+  },
+  {
+    name: 'XSS Pattern',
+    pattern: '<script|javascript:|on\\w+\\s*=',
+    flags: 'i',
+    description: 'Detects common XSS vectors (case-insensitive)',
+  },
 ];
 
 export default function RegexTester() {
   const [testString, setTestString] = useState('');
   const [customRegex, setCustomRegex] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [customFlags, setCustomFlags] = useState('gi');
 
-  const testRegex = () => {
-    const findings: any[] = [];
-    
-    // Test against predefined security regexes
-    securityRegexes.forEach(regex => {
+  const results: RegexResult[] = useMemo(() => {
+    if (!testString && !customRegex.trim()) return [];
+    const findings: RegexResult[] = [];
+
+    for (const rule of SECURITY_REGEXES) {
       try {
-        const pattern = new RegExp(regex.pattern);
-        const isMatch = pattern.test(testString);
+        const regex = new RegExp(rule.pattern, rule.flags);
+        const isMatch = regex.test(testString);
+        const matchList = isMatch ? testString.match(new RegExp(rule.pattern, `${rule.flags}g`)) : null;
         findings.push({
-          name: regex.name,
-          description: regex.description,
+          name: rule.name,
+          description: rule.description,
           match: isMatch,
-          pattern: regex.pattern
+          pattern: `/${rule.pattern}/${rule.flags}`,
+          matches: matchList ? Array.from(matchList).slice(0, 5) : undefined,
         });
-      } catch (e) {
-        // Skip invalid regex
+      } catch {
+        // Guarded fallback
       }
-    });
+    }
 
-    // Test custom regex if provided
     if (customRegex.trim()) {
       try {
-        const pattern = new RegExp(customRegex);
+        const safeFlags = customFlags.replace(/[^gimsuy]/g, '');
+        const pattern = new RegExp(customRegex, safeFlags);
         const isMatch = pattern.test(testString);
-        const matches = testString.match(pattern);
+        const matchList = testString.match(pattern);
         findings.push({
           name: 'Custom Regex',
           description: 'User-defined pattern',
           match: isMatch,
-          pattern: customRegex,
-          matches: matches
+          pattern: `/${customRegex}/${safeFlags}`,
+          matches: matchList ? Array.from(matchList).slice(0, 10) : undefined,
         });
-      } catch (e: any) {
+      } catch (err) {
         findings.push({
           name: 'Custom Regex',
           description: 'Invalid regular expression',
           match: false,
           pattern: customRegex,
-          error: e.message
+          error: err instanceof Error ? err.message : 'Invalid regular expression',
         });
       }
     }
 
-    setResults(findings);
-  };
+    return findings;
+  }, [testString, customRegex, customFlags]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-white mb-2">Regex Tester</h1>
-        <p className="text-gray-400">Test input strings against common security regex patterns or your own custom patterns.</p>
+        <p className="text-gray-400">
+          Test strings instantaneously against security signatures or custom ECMAScript regular expressions.
+        </p>
       </div>
 
-      <div className="cyber-panel p-6">
-        <div className="space-y-4">
-          <div>
-            <label className="text-xs font-mono text-cyber-secondary mb-2 block">TEST STRING</label>
-            <textarea
-              value={testString}
-              onChange={(e) => setTestString(e.target.value)}
-              placeholder="Enter string to test..."
-              className="cyber-input h-24 resize-none"
-            />
-          </div>
-          <div>
+      <div className="cyber-panel p-6 space-y-4">
+        <div>
+          <label className="text-xs font-mono text-cyber-secondary mb-2 block">TEST STRING</label>
+          <textarea
+            value={testString}
+            onChange={(e) => setTestString(e.target.value)}
+            placeholder="Enter string to test in real time (e.g. SELECT * FROM users or <script>alert(1)</script>)..."
+            className="cyber-input h-24 resize-none"
+          />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="md:col-span-3">
             <label className="text-xs font-mono text-cyber-secondary mb-2 block">CUSTOM REGEX (Optional)</label>
             <input
               type="text"
@@ -90,9 +141,20 @@ export default function RegexTester() {
               className="cyber-input"
             />
           </div>
-          <button onClick={testRegex} className="cyber-btn w-full">
-            <FileCheck className="w-4 h-4" /> Test Patterns
-          </button>
+          <div>
+            <label className="text-xs font-mono text-cyber-secondary mb-2 block">FLAGS</label>
+            <input
+              type="text"
+              value={customFlags}
+              onChange={(e) => setCustomFlags(e.target.value)}
+              placeholder="gi"
+              className="cyber-input"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-gray-500 font-mono">
+          <FileCheck className="w-3.5 h-3.5 text-cyber-primary" />
+          <span>Evaluates automatically on keyup.</span>
         </div>
       </div>
 
@@ -104,10 +166,18 @@ export default function RegexTester() {
               <div key={idx} className="p-4 rounded border border-cyber-border bg-cyber-black">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    {result.match ? <CheckCircle className="w-4 h-4 text-cyber-primary" /> : <XCircle className="w-4 h-4 text-gray-500" />}
+                    {result.match ? (
+                      <CheckCircle className="w-4 h-4 text-cyber-primary" />
+                    ) : (
+                      <XCircle className="w-4 h-4 text-gray-500" />
+                    )}
                     <span className="text-sm font-semibold text-white">{result.name}</span>
                   </div>
-                  <span className={`text-xs px-2 py-1 rounded font-mono ${result.match ? 'bg-cyber-primary/20 text-cyber-primary' : 'bg-gray-800 text-gray-400'}`}>
+                  <span
+                    className={`text-xs px-2 py-1 rounded font-mono ${
+                      result.match ? 'bg-cyber-primary/20 text-cyber-primary' : 'bg-gray-800 text-gray-400'
+                    }`}
+                  >
                     {result.match ? 'MATCH' : 'NO MATCH'}
                   </span>
                 </div>
